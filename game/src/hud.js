@@ -99,8 +99,10 @@ function drawObjective(ctx, w, flight, mission) {
   const done = flight.ringIndex >= mission.rings.length;
   panel(ctx, w / 2 - 300, 104, 600, 58);
   const label = done
-    ? 'ALL RINGS DELIVERED — LAND ON RUNWAY 36'
-    : `FLY THROUGH RING ${flight.ringIndex + 1} OF ${mission.rings.length}`;
+    ? 'ALL FIRES OUT — LAND ON RUNWAY 36'
+    : flight.tank >= 25
+      ? `DROP ON FIRE ${flight.ringIndex + 1} OF ${mission.rings.length} — SPACE`
+      : `SCOOP THE BAY — SKIM LOW OVER WATER · FIRE ${flight.ringIndex + 1}/${mission.rings.length}`;
   text(ctx, label, w / 2, 126, 21, done ? '#7dffb0' : GOLD, 'center', 900);
   const ring = mission.rings[Math.min(flight.ringIndex, mission.rings.length - 1)];
   const target = done ? { x: RUNWAY.x, z: RUNWAY.z } : ring;
@@ -159,7 +161,7 @@ function drawGaugePanel(ctx, w, h, flight, mission) {
   const gy = py + 52;
   gauge(ctx, px + 86, gy, 40, flight.throttle, 'THROTTLE', `${Math.round(flight.throttle * 100)}%`, GOLD);
   gauge(ctx, px + 226, gy, 40, flight.fuel / 100, 'FUEL', `${Math.round(flight.fuel)}`, flight.fuel < 18 ? '#ff7a5c' : '#54dc8c');
-  gauge(ctx, px + 366, gy, 40, flight.speed / 180, 'AIRSPEED', `${Math.round(flight.speed)}`, '#7ee2ff');
+  gauge(ctx, px + 366, gy, 40, flight.tank / 100, 'WATER TANK', `${Math.round(flight.tank)}%`, '#54beff');
   gauge(ctx, px + 506, gy, 40, 1 - flight.damage / 100, 'AIRFRAME', `${Math.round(100 - flight.damage)}%`, flight.damage > 55 ? '#ff7a5c' : '#b8f0c8');
   panel(ctx, w / 2 - 330, py - 34, 660, 28, 10);
   text(ctx, mission.brief, w / 2, py - 19, 15, 'rgba(240,248,255,0.92)');
@@ -239,11 +241,11 @@ export function drawTitle(ctx, w, h, state) {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
   text(ctx, 'KALA SKIES', w / 2, h * 0.56, Math.min(92, w * 0.085), '#ffffff', 'center', 950);
-  text(ctx, 'RING MAIL RUN', w / 2, h * 0.56 + 58, 34, GOLD, 'center', 900);
-  text(ctx, 'Thread the glowing rings. Mind the fuel. Land her home.', w / 2, h * 0.56 + 104, 22, INK);
+  text(ctx, 'SCOOP & DOUSE', w / 2, h * 0.56 + 58, 34, GOLD, 'center', 900);
+  text(ctx, 'Skim the bay to fill the tank. Drop on every fire. Land her home.', w / 2, h * 0.56 + 104, 22, INK);
   panel(ctx, w / 2 - 430, h * 0.56 + 136, 860, 118, 16);
   text(ctx, 'Arrows / A D bank · Arrows pitch · Shift / W throttle up · Ctrl / S throttle down', w / 2, h * 0.56 + 166, 19, INK);
-  text(ctx, 'Drag mouse to steer · Space flare · C camera · P pause · R restart · M mute', w / 2, h * 0.56 + 198, 19, DIM);
+  text(ctx, 'Drag mouse to steer · Space drop water · C camera · P pause · R restart · M mute', w / 2, h * 0.56 + 198, 19, DIM);
   text(ctx, 'Press ENTER or click to fly Sortie 1 — keys 1 2 3 choose a sortie', w / 2, h * 0.56 + 232, 20, '#7dffb0', 'center', 900);
   if (state.best > 0) text(ctx, `Best campaign score ${state.best}`, w / 2, h - 28, 17, DIM);
 }

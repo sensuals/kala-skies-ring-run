@@ -145,7 +145,9 @@ export function drawScene(ctx, w, h, state) {
   drawAirfield(ctx, project, pal, time);
   drawTowns(ctx, project, pal);
   drawPalms(ctx, project, pal);
+  drawFires(ctx, project, mission, flight, time);
   drawRings(ctx, project, mission, flight, time);
+  drawWaterEffects(ctx, project, state, time);
   drawClouds(ctx, project, pal, time);
   drawSmoke(ctx, project, time);
   if (cameraMode !== 'cockpit') drawPlane(ctx, w, h, flight, time);
@@ -337,6 +339,97 @@ function drawPalms(ctx, project, pal) {
   }
 }
 
+function drawFires(ctx, project, mission, flight, time) {
+  mission.rings.forEach((fire, index) => {
+    const groundY = Math.max(2, terrainHeight(fire.x, fire.z));
+    const base = project(fire.x, groundY, fire.z);
+    if (!base || base.z > 5200) return;
+    const out = index < flight.ringIndex;
+    const s = base.scale;
+    // Scorched patch under every fire, steaming once doused.
+    ctx.fillStyle = out ? 'rgba(70,80,74,0.85)' : 'rgba(46,32,26,0.9)';
+    ctx.beginPath();
+    ctx.ellipse(base.x, base.y, Math.max(4, s * 54), Math.max(2, s * 17), 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (out) {
+      for (let i = 0; i < 5; i++) {
+        const t = (time * 0.14 + i / 5) % 1;
+        ctx.fillStyle = `rgba(245,248,250,${0.5 - t * 0.4})`;
+        ctx.beginPath();
+        ctx.arc(base.x + Math.sin(i * 3.1) * s * 22, base.y - t * s * 95, Math.max(2, s * (13 + t * 26)), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return;
+    }
+    // Layered flames with a dark smoke column: the stakes, visible far off.
+    for (let i = 0; i < 7; i++) {
+      const t = (time * 0.1 + i / 7) % 1;
+      ctx.fillStyle = `rgba(52,48,52,${0.42 - t * 0.32})`;
+      ctx.beginPath();
+      ctx.arc(base.x + t * s * 66 + Math.sin(i * 2.4) * s * 12, base.y - s * 70 - t * s * 210, Math.max(2, s * (17 + t * 42)), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const flicker = 0.86 + 0.2 * Math.sin(time * 11 + index * 2.7);
+    const layers = [
+      ['rgba(232,72,26,0.92)', 40, 82],
+      ['rgba(248,132,32,0.95)', 29, 64],
+      ['rgba(255,196,54,0.97)', 18, 46],
+      ['rgba(255,244,190,0.98)', 9, 28],
+    ];
+    for (const [color, halfW, tall] of layers) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(base.x - s * halfW, base.y);
+      ctx.quadraticCurveTo(base.x - s * halfW * 0.4, base.y - s * tall * 0.62 * flicker, base.x + Math.sin(time * 7 + halfW) * s * 8, base.y - s * tall * flicker);
+      ctx.quadraticCurveTo(base.x + s * halfW * 0.46, base.y - s * tall * 0.58 * flicker, base.x + s * halfW, base.y);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(255,150,60,0.35)';
+    ctx.beginPath();
+    ctx.ellipse(base.x, base.y - s * 8, Math.max(3, s * 72), Math.max(2, s * 20), 0, 0, Math.PI * 2);
+    ctx.fill();
+  });
+}
+
+function drawWaterEffects(ctx, project, state, time) {
+  const flight = state.flight;
+  // Scoop spray streaming from the floats.
+  if (flight.spray > 0.05) {
+    for (let i = 0; i < 26; i++) {
+      const back = 34 + (i / 26) * 120;
+      const spread = Math.sin(i * 12.9898) * 26;
+      const p = project(
+        flight.x - Math.sin(flight.heading) * back + Math.cos(flight.heading) * spread,
+        Math.max(2, flight.y - 8 + Math.sin(i * 7.3 + time * 9) * 7 - back * 0.05),
+        flight.z - Math.cos(flight.heading) * back - Math.sin(flight.heading) * spread,
+      );
+      if (!p) continue;
+      ctx.fillStyle = `rgba(235,250,255,${0.75 * flight.spray * (1 - i / 30)})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, Math.min(15, Math.max(1.4, p.scale * (4 + i * 0.26))), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  // The falling bellyful: a blue arc of water toward the fire.
+  const drop = state.dropAnim;
+  if (drop && drop.t < 1) {
+    for (let i = 0; i < 34; i++) {
+      const t = Math.max(0, drop.t - i * 0.012);
+      const p = project(
+        drop.x + drop.vx * t * 1.15 + Math.sin(i * 9.7) * 9,
+        drop.y - 210 * t * t,
+        drop.z + drop.vz * t * 1.15 + Math.cos(i * 7.1) * 9,
+      );
+      if (!p) continue;
+      ctx.fillStyle = `rgba(84,190,255,${0.82 - i * 0.018})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, Math.max(1.6, p.scale * (7 - i * 0.1)), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
 function drawRings(ctx, project, mission, flight, time) {
   mission.rings.forEach((ring, index) => {
     const prev = mission.rings[index - 1] || { x: 0, y: 150, z: -980 };
@@ -400,7 +493,7 @@ function drawRings(ctx, project, mission, flight, time) {
         ctx.fillStyle = '#ffe9a8';
         ctx.font = `800 ${Math.max(13, c.scale * 21)}px system-ui, sans-serif`;
         ctx.textAlign = 'center';
-        ctx.fillText(`RING ${index + 1}`, c.x, c.y);
+        ctx.fillText(`FIRE ${index + 1}`, c.x, c.y);
       }
     }
   });
@@ -554,18 +647,41 @@ export function drawPlane(ctx, w, h, flight, time) {
   ctx.fillStyle = '#e4572e';
   ctx.beginPath(); ctx.ellipse(0, -98, 15, 11, 0, 0, Math.PI * 2); ctx.fill();
 
-  // Fixed gear with spats.
+  // Seaplane floats with scoop doors, struts up to the fuselage.
   ctx.strokeStyle = '#5a4632';
   ctx.lineWidth = 7;
   ctx.beginPath();
-  ctx.moveTo(-30, 62); ctx.lineTo(-58, 112);
-  ctx.moveTo(30, 62); ctx.lineTo(58, 112);
+  ctx.moveTo(-30, 58); ctx.lineTo(-62, 104);
+  ctx.moveTo(30, 58); ctx.lineTo(62, 104);
+  ctx.moveTo(-18, 76); ctx.lineTo(-62, 104);
+  ctx.moveTo(18, 76); ctx.lineTo(62, 104);
   ctx.stroke();
   for (const side of [-1, 1]) {
-    ctx.fillStyle = '#233044';
-    ctx.beginPath(); ctx.ellipse(side * 62, 118, 17, 23, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#f2a03d';
-    ctx.beginPath(); ctx.ellipse(side * 62, 108, 13, 12, 0, Math.PI, 0); ctx.fill();
+    const floatGrad = ctx.createLinearGradient(side * 62 - 18, 0, side * 62 + 18, 0);
+    floatGrad.addColorStop(0, '#c94f2a');
+    floatGrad.addColorStop(0.5, '#f07a3c');
+    floatGrad.addColorStop(1, '#c94f2a');
+    ctx.fillStyle = floatGrad;
+    ctx.beginPath();
+    ctx.moveTo(side * 62 - 17, 96);
+    ctx.quadraticCurveTo(side * 62, 84, side * 62 + 17, 96);
+    ctx.lineTo(side * 62 + 14, 128);
+    ctx.quadraticCurveTo(side * 62, 140, side * 62 - 14, 128);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#0e7c86';
+    ctx.fillRect(side * 62 - 15, 112, 30, 7);
+  }
+  // Water streaming from the scoop doors while the tank fills.
+  if (flight.spray > 0.05) {
+    ctx.fillStyle = `rgba(235,250,255,${0.8 * flight.spray})`;
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 9; i++) {
+        ctx.beginPath();
+        ctx.arc(side * 62 + Math.sin(i * 8.3) * 22, 132 + i * 9, 4 + i * 0.9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
   }
   ctx.restore();
 }

@@ -1,11 +1,12 @@
-// Kala Skies — Ring Mail Run. Game loop and state: title, flying, paused,
-// delivered or down. One clear job per sortie — thread every glowing ring
-// in order, then land on runway 36 — with fuel, damage and the clock making
+// Kala Skies — Scoop & Douse. Game loop and state: title, flying, paused,
+// fires out or down. One clear job per sortie — skim the bay to fill the
+// tank, drop water on every fire in order, then land on runway 36 — with
+// fuel, damage and the clock making
 // each flight a set of decisions. Deterministic ?shot= scenes render the
 // same game code for the entry screenshots.
 
 import { createAudio } from './audio.js';
-import { newFlight, ringPassed, stepFlight } from './flight.js';
+import { dropWater, newFlight, stepFlight } from './flight.js';
 import { drawHud, drawPaused, drawResult, drawTitle } from './hud.js';
 import { createInput } from './input.js';
 import { MISSIONS, missionByIndex, scoreSortie } from './missions.js';
@@ -26,6 +27,7 @@ const state = {
   time: 0,
   cameraMode: 'chase',
   resultText: '',
+  dropAnim: null,
   resultLines: [],
   campaignScore: 0,
   best: Number(window.localStorage.getItem('kala-skies-best') || 0),
@@ -56,12 +58,12 @@ function finishSortie(outcome) {
   const flight = state.flight;
   const mission = state.mission;
   if (outcome.kind === 'landed' && flight.ringIndex >= mission.rings.length) {
-    const score = scoreSortie(mission, flight.seconds, flight.fuel, flight.damage, outcome.grade);
+    const score = scoreSortie(mission, flight.seconds, flight.fuel, flight.damage, outcome.grade, flight.accuracy);
     state.campaignScore += score;
     state.mode = 'won';
-    state.resultText = `${mission.name} complete — ${outcome.grade} landing on runway 36.`;
+    state.resultText = `${mission.name} complete — every fire out, ${outcome.grade} landing.`;
     state.resultLines = [
-      `Rings ${mission.rings.length}/${mission.rings.length} · time ${formatTime(flight.seconds)} (par ${formatTime(mission.parSeconds)})`,
+      `Fires ${mission.rings.length}/${mission.rings.length} out · drops ${flight.drops} · time ${formatTime(flight.seconds)} (par ${formatTime(mission.parSeconds)})`,
       `Fuel left ${Math.round(flight.fuel)} · airframe ${Math.round(100 - flight.damage)}%`,
       `Sortie score ${score} · campaign ${state.campaignScore}`,
     ];
@@ -73,18 +75,18 @@ function finishSortie(outcome) {
     audio.fanfare();
   } else if (outcome.kind === 'landed') {
     state.mode = 'down';
-    state.resultText = 'Safe landing, but the mail is still aboard.';
+    state.resultText = 'Safe landing, but hillsides are still burning.';
     state.resultLines = [
-      `Rings ${flight.ringIndex}/${mission.rings.length} — every ring must be flown first.`,
+      `Fires ${flight.ringIndex}/${mission.rings.length} out — every fire must be doused first.`,
       `Time ${formatTime(flight.seconds)} · fuel left ${Math.round(flight.fuel)}`,
-      'The islanders are still waiting for their letters.',
+      'The islanders are still watching the smoke.',
     ];
     audio.thump();
   } else {
     state.mode = 'down';
     state.resultText = outcome.reason;
     state.resultLines = [
-      `Rings ${flight.ringIndex}/${mission.rings.length} · time ${formatTime(flight.seconds)}`,
+      `Fires ${flight.ringIndex}/${mission.rings.length} out · time ${formatTime(flight.seconds)}`,
       `Fuel left ${Math.round(flight.fuel)} · airframe ${Math.round(100 - flight.damage)}%`,
       'Kala will be patched up by morning. Fly her again.',
     ];
@@ -125,10 +127,31 @@ function onAction(action) {
     return;
   }
   if (action === 'flare' && state.mode === 'flying') {
-    state.flight.flare = 1;
-    state.flight.message = 'Delivery flare away!';
-    state.flight.messageTime = 1.6;
-    audio.flare();
+    const flight = state.flight;
+    const result = dropWater(flight, state.mission);
+    if (result.kind === 'empty') {
+      flight.message = 'Tank too low — skim the bay to scoop first!';
+      flight.messageTime = 2.2;
+      return;
+    }
+    if (result.kind === 'none') return;
+    state.dropAnim = {
+      x: flight.x, y: flight.y - 8, z: flight.z, t: 0,
+      vx: Math.sin(flight.heading) * flight.speed * 1.2,
+      vz: Math.cos(flight.heading) * flight.speed * 1.2,
+    };
+    flight.flare = 0.5;
+    if (result.kind === 'doused') {
+      flight.message = flight.ringIndex >= state.mission.rings.length
+        ? 'Last fire out! Bring her home to runway 36.'
+        : `${result.fire.label} doused! Scoop again for fire ${flight.ringIndex + 1}.`;
+      audio.ring();
+    } else {
+      flight.message = `Drop missed by ${result.dist} m — line up the ring.`;
+      audio.flare();
+    }
+    flight.messageTime = 2.8;
+    status.textContent = flight.message;
     return;
   }
   if (action === 'confirm' || action === 'pointer') {
@@ -163,18 +186,10 @@ function update(dt) {
   }
   if (state.mode !== 'flying') return;
   const flight = state.flight;
-  const previous = { x: flight.x, y: flight.y, z: flight.z };
   const outcome = stepFlight(flight, input.poll(), state.mission, dt);
-  const ring = state.mission.rings[flight.ringIndex];
-  if (ring && ringPassed(flight, ring, previous)) {
-    flight.ringIndex += 1;
-    flight.flare = 0.7;
-    flight.message = flight.ringIndex >= state.mission.rings.length
-      ? 'Last ring! Bring her home to runway 36.'
-      : `Ring ${flight.ringIndex} delivered — next ring ahead!`;
-    flight.messageTime = 2.6;
-    audio.ring();
-    status.textContent = flight.message;
+  if (state.dropAnim) {
+    state.dropAnim.t += dt * 1.15;
+    if (state.dropAnim.t >= 1.05) state.dropAnim = null;
   }
   audio.update(flight, true);
   if (outcome) finishSortie(outcome);
@@ -201,8 +216,9 @@ function applyShot(name) {
     state.mission = MISSIONS[0];
     state.flight = newFlight(state.mission);
     Object.assign(state.flight, {
-      x: -120, y: 162, z: 520, heading: 0.16, pitch: 0.04, bank: -0.24,
-      speed: 118, throttle: 0.8, fuel: 86, ringIndex: 0, seconds: 38,
+      x: -430, y: 58, z: 1420, heading: -0.62, pitch: 0.03, bank: -0.16,
+      speed: 122, throttle: 0.86, fuel: 88, ringIndex: 0, seconds: 42,
+      tank: 46, spray: 1, scooping: true,
     });
     state.mode = 'flying';
   } else if (name === 'storm') {
@@ -210,9 +226,11 @@ function applyShot(name) {
     state.mission = MISSIONS[1];
     state.flight = newFlight(state.mission);
     Object.assign(state.flight, {
-      x: 980, y: 300, z: 1900, heading: 0.42, pitch: 0.09, bank: 0.38,
-      speed: 132, throttle: 0.88, fuel: 57, ringIndex: 2, seconds: 74,
+      x: 470, y: 356, z: 2480, heading: 0.46, pitch: 0.02, bank: 0.3,
+      speed: 128, throttle: 0.82, fuel: 61, ringIndex: 0, seconds: 96,
+      tank: 34,
     });
+    state.dropAnim = { x: 610, y: 342, z: 2760, t: 0.3, vx: 62, vz: 128 };
     state.mode = 'flying';
   } else if (name === 'landing') {
     state.missionIndex = 2;
@@ -220,7 +238,7 @@ function applyShot(name) {
     state.flight = newFlight(state.mission);
     Object.assign(state.flight, {
       x: 120, y: 96, z: -860, heading: -0.05, pitch: -0.05, bank: 0.06,
-      speed: 84, throttle: 0.34, fuel: 31, ringIndex: 5, seconds: 141,
+      speed: 84, throttle: 0.34, fuel: 31, ringIndex: 5, seconds: 228, tank: 12,
     });
     state.mode = 'flying';
   } else if (name === 'title') {

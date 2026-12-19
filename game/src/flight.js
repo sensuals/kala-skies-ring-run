@@ -14,6 +14,7 @@ export function newFlight(mission) {
     speed: 104, throttle: 0.72,
     fuel: mission.fuel, damage: 0,
     ringIndex: 0, seconds: 0,
+    tank: 0, spray: 0, scooping: false, accuracy: 0, drops: 0,
     stalled: false, onGround: false,
     message: '', messageTime: 0,
     flare: 0, shake: 0,
@@ -77,6 +78,21 @@ export function stepFlight(flight, input, mission, dt) {
   flight.y = Math.min(flight.y, 1250);
   flight.verticalSpeed = climb;
 
+  // Scooping: skim low and fast over open water and the tank fills,
+  // spray flying. Too slow or over land and nothing happens.
+  const overWater = terrainHeight(flight.x, flight.z) < 2;
+  flight.scooping = overWater && flight.y < 34 && flight.y > 9 && flight.speed > 66;
+  if (flight.scooping && flight.tank < 100) {
+    flight.tank = Math.min(100, flight.tank + dt * 42);
+    flight.spray = 1;
+    if (flight.tank >= 100 && flight.messageTime <= 0) {
+      flight.message = 'Tank full — climb to the fire!';
+      flight.messageTime = 2.2;
+    }
+  } else {
+    flight.spray = Math.max(0, flight.spray - dt * 1.8);
+  }
+
   return checkGround(flight, dt);
 }
 
@@ -112,9 +128,16 @@ function checkGround(flight, dt) {
     if (flight.speed < 9) return { kind: 'landed', grade: landingGrade(flight) };
     return null;
   }
+  if (ground <= 1 && clearance <= 9 && flight.speed > 58 && !flight.touchedDown) {
+    // Kala is a seaplane: her floats kiss the bay and she skims on.
+    flight.y = 10;
+    flight.spray = 1;
+    flight.damage = Math.min(100, flight.damage + dt * 2.2);
+    return null;
+  }
   if (clearance <= 2) {
     if (overStrip && !aligned) return { kind: 'crashed', reason: 'You touched down across the strip.' };
-    if (ground <= 1) return { kind: 'crashed', reason: 'Kala ditched in the lagoon.' };
+    if (ground <= 1) return { kind: 'crashed', reason: 'Kala stalled onto the lagoon.' };
     return { kind: 'crashed', reason: 'Kala met the hillside.' };
   }
   if (clearance <= 7 && (flight.verticalSpeed || 0) < -30
@@ -148,6 +171,27 @@ export function ringPassed(flight, ring, previous) {
   const pz = previous.z - ring.z;
   const before = Math.sqrt(px * px + py * py + pz * pz);
   return dist < ring.r * 0.96 && before >= dist - 1;
+}
+
+export function dropWater(flight, mission) {
+  // One press, one bellyful. The drop only counts inside the target ring
+  // over the current fire; accuracy pays for a centred drop.
+  const fire = mission.rings[flight.ringIndex];
+  if (!fire) return { kind: 'none' };
+  if (flight.tank < 25) return { kind: 'empty' };
+  flight.tank = Math.max(0, flight.tank - 48);
+  flight.drops += 1;
+  const dx = flight.x - fire.x;
+  const dz = flight.z - fire.z;
+  const dist = Math.hypot(dx, dz);
+  const heightOk = flight.y < fire.y + 190 && flight.y > fire.y - 130;
+  if (dist < fire.r * 2.3 && heightOk) {
+    const centred = Math.max(0, 1 - dist / (fire.r * 2.3));
+    flight.accuracy += 60 + centred * 190;
+    flight.ringIndex += 1;
+    return { kind: 'doused', centred, fire };
+  }
+  return { kind: 'missed', dist: Math.round(dist), fire };
 }
 
 export function angleGap(a, b) {
