@@ -36,6 +36,7 @@ export function drawHud(ctx, w, h, state) {
   drawObjective(ctx, w, flight, mission);
   drawGaugePanel(ctx, w, h, flight, mission);
   drawMinimap(ctx, w, h, flight, mission);
+  drawSortiePlan(ctx, h, flight, mission);
   drawWarnings(ctx, w, h, flight, time);
   if (flight.messageTime > 0) {
     panel(ctx, w / 2 - 260, h * 0.2, 520, 46);
@@ -165,6 +166,35 @@ function drawGaugePanel(ctx, w, h, flight, mission) {
   gauge(ctx, px + 506, gy, 40, 1 - flight.damage / 100, 'AIRFRAME', `${Math.round(100 - flight.damage)}%`, flight.damage > 55 ? '#ff7a5c' : '#b8f0c8');
   panel(ctx, w / 2 - 330, py - 34, 660, 28, 10);
   text(ctx, mission.brief, w / 2, py - 19, 15, 'rgba(240,248,255,0.92)');
+}
+
+function drawSortiePlan(ctx, h, flight, mission) {
+  // The fire plan a working water-bomber crew actually flies by: every
+  // fire, its state and range, plus tank maths and the crosswind.
+  const rows = mission.rings.length;
+  const panelH = 64 + rows * 27 + 58;
+  const x = 24;
+  const y = h - panelH - 24;
+  panel(ctx, x, y, 248, panelH, 14);
+  text(ctx, 'FIRE PLAN', x + 18, y + 28, 17, GOLD, 'left', 900);
+  text(ctx, `${flight.ringIndex}/${rows} OUT`, x + 230, y + 28, 16, '#54dc8c', 'right', 900);
+  mission.rings.forEach((fire, i) => {
+    const ry = y + 58 + i * 27;
+    const dist = Math.round(Math.hypot(fire.x - flight.x, fire.z - flight.z));
+    const state = i < flight.ringIndex ? 'OUT' : i === flight.ringIndex ? 'NEXT' : 'WAIT';
+    const color = i < flight.ringIndex ? '#54dc8c' : i === flight.ringIndex ? GOLD : DIM;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x + 24, ry - 5, 6, 0, Math.PI * 2);
+    ctx.fill();
+    text(ctx, fire.label.replace(' fire', ''), x + 42, ry, 16, INK, 'left', 700);
+    text(ctx, i < flight.ringIndex ? state : `${dist} m`, x + 230, ry, 15, color, 'right', 800);
+  });
+  const footY = y + panelH - 38;
+  const dropsLeft = Math.floor(flight.tank / 48);
+  text(ctx, `Tank ${Math.round(flight.tank)}% = ${dropsLeft} drop${dropsLeft === 1 ? '' : 's'}`, x + 18, footY, 16, '#7ee2ff', 'left', 800);
+  text(ctx, `Wind ${Math.round(mission.wind * 18)} kt X`, x + 230, footY, 16, DIM, 'right', 800);
+  text(ctx, flight.scooping ? 'SCOOPING — tank filling' : 'Skim bay < 110 ft to scoop', x + 18, footY + 24, 15, flight.scooping ? '#54dc8c' : DIM, 'left', 700);
 }
 
 function drawMinimap(ctx, w, h, flight, mission) {
