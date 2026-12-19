@@ -193,7 +193,7 @@ function drawSortiePlan(ctx, h, flight, mission) {
   const footY = y + panelH - 38;
   const dropsLeft = flight.tank >= 25 ? Math.max(1, Math.floor(flight.tank / 48)) : 0;
   text(ctx, `Tank ${Math.round(flight.tank)}% · ${dropsLeft} drop ready`, x + 18, footY, 15, '#7ee2ff', 'left', 800);
-  text(ctx, `${Math.round(mission.wind * 18)}kt X-wind`, x + 230, footY, 14, DIM, 'right', 800);
+  text(ctx, `${Math.round(mission.wind * 18)}kt X`, x + 230, footY + 24, 14, DIM, 'right', 800);
   text(ctx, flight.scooping ? 'SCOOPING — tank filling' : 'Skim bay < 110 ft to scoop', x + 18, footY + 24, 15, flight.scooping ? '#54dc8c' : DIM, 'left', 700);
 }
 
