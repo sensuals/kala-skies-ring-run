@@ -216,9 +216,9 @@ function applyShot(name) {
     state.mission = MISSIONS[0];
     state.flight = newFlight(state.mission);
     Object.assign(state.flight, {
-      x: -430, y: 58, z: 1420, heading: -0.62, pitch: 0.03, bank: -0.16,
+      x: -540, y: 50, z: 1600, heading: -0.64, pitch: 0.03, bank: -0.16,
       speed: 122, throttle: 0.86, fuel: 88, ringIndex: 0, seconds: 42,
-      tank: 46, spray: 1, scooping: true,
+      tank: 38, spray: 1, scooping: true,
     });
     state.mode = 'flying';
   } else if (name === 'storm') {
@@ -230,7 +230,7 @@ function applyShot(name) {
       speed: 128, throttle: 0.82, fuel: 61, ringIndex: 0, seconds: 96,
       tank: 34,
     });
-    state.dropAnim = { x: 610, y: 342, z: 2760, t: 0.3, vx: 62, vz: 128 };
+    state.dropAnim = { x: 620, y: 350, z: 2780, t: 0.55, vx: 62, vz: 128 };
     state.mode = 'flying';
   } else if (name === 'landing') {
     state.missionIndex = 2;

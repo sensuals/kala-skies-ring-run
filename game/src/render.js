@@ -422,9 +422,9 @@ function drawWaterEffects(ctx, project, state, time) {
         drop.z + drop.vz * t * 1.15 + Math.cos(i * 7.1) * 9,
       );
       if (!p) continue;
-      ctx.fillStyle = `rgba(84,190,255,${0.82 - i * 0.018})`;
+      ctx.fillStyle = `rgba(64,178,255,${0.95 - i * 0.016})`;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, Math.max(1.6, p.scale * (7 - i * 0.1)), 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, Math.min(26, Math.max(2.4, p.scale * (11 - i * 0.16))), 0, Math.PI * 2);
       ctx.fill();
     }
   }
